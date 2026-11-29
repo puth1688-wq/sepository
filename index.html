@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>การแตกแรง (Vector Resolution)</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@600;700&family=Sarabun:wght@600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #ffffff;
+            font-family: 'Prompt', 'Sarabun', sans-serif;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+        #quickEditor {
+            position: fixed;
+            display: none;
+            z-index: 50;
+            background: #ffffff;
+            border: 2.5px solid #0f172a;
+            border-radius: 12px;
+            padding: 6px 8px;
+            box-shadow: 0 10px 25px rgba(15, 23, 42, 0.22);
+            align-items: center;
+            gap: 6px;
+            transform: translate(-50%, -50%);
+        }
+        #quickEditor input {
+            width: 84px;
+            height: 36px;
+            font-family: 'Prompt', sans-serif;
+            font-size: 18px;
+            font-weight: 700;
+            text-align: center;
+            color: #0f172a;
+            background: #f8fafc;
+            border: 1.5px solid #cbd5e1;
+            border-radius: 8px;
+            outline: none;
+        }
+        #quickEditor input:focus {
+            border-color: #2563eb;
+            background: #eff6ff;
+        }
+        #quickEditor .unit {
+            font-size: 15px;
+            font-weight: 700;
+            color: #475569;
+        }
+        #quickEditor button {
+            height: 36px;
+            padding: 0 12px;
+            font-family: 'Prompt', sans-serif;
+            font-size: 14px;
+            font-weight: 700;
+            color: #ffffff;
+            background: #2563eb;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+        }
+        #quickEditor button:active {
+            transform: scale(0.96);
+        }
+    </style>
+</head>
+<body>
+    <canvas id="vectorCanvas"></canvas>
+
+    <!-- ช่องพิมพ์ตัวเลขแบบลอยเฉพาะตอนจิ้มที่ตัวเลข F หรือตัวเลขมุม -->
+    <div id="quickEditor">
+        <input type="number" id="quickInput" step="any">
+        <span id="quickUnit" class="unit">N</span>
+        <button type="button" id="quickSaveBtn">ตกลง</button>
+    </div>
+
+    <script>
+        let force = 100;
+        let angle = 30;
+        let isDragging = false;
+        let editingField = null; // 'force' หรือ 'angle'
+
+        const canvas = document.getElementById('vectorCanvas');
+        const ctx = canvas.getContext('2d');
+        const quickEditor = document.getElementById('quickEditor');
+        const quickInput = document.getElementById('quickInput');
+        const quickUnit = document.getElementById('quickUnit');
+        const quickSaveBtn = document.getElementById('quickSaveBtn');
+
+        let originX = 0;
+        let originY = 0;
+        let tipX = 0;
+        let tipY = 0;
+        let maxArrowLength = 220;
+
+        // เก็บกรอบป้ายที่จิ้มแก้ไขได้: { x, y, w, h }
+        let forceHitBox = null;
+        let angleHitBox = null;
+
+        function getTrigValues(deg) {
+            if (deg === 37) return { cos: 0.8, sin: 0.6 };
+            if (deg === 53) return { cos: 0.6, sin: 0.8 };
+            if (deg === 0) return { cos: 1, sin: 0 };
+            if (deg === 90) return { cos: 0, sin: 1 };
+            if (deg === 30) return { cos: Math.cos(Math.PI / 6), sin: 0.5 };
+            if (deg === 60) return { cos: 0.5, sin: Math.sin(Math.PI / 3) };
+            if (deg === 45) return { cos: Math.SQRT1_2, sin: Math.SQRT1_2 };
+
+            const rad = (deg * Math.PI) / 180;
+            return { cos: Math.cos(rad), sin: Math.sin(rad) };
+        }
+
+        function resizeCanvas() {
+            const dpr = window.devicePixelRatio || 1;
+            const width = window.innerWidth;
+            const height = window.innerHeight;
+            canvas.width = width * dpr;
+            canvas.height = height * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            drawScene();
+        }
+
+        function drawScene() {
+            const width = window.innerWidth;
+            const height = window.innerHeight;
+            ctx.clearRect(0, 0, width, height);
+
+            forceHitBox = null;
+            angleHitBox = null;
+
+            drawGrid(width, height);
+
+            const isPortrait = height > width;
+            const groundY = height * 0.82;
+            const boxWidth = isPortrait ? Math.min(95, width * 0.22) : Math.min(130, width * 0.16);
+            const boxHeight = isPortrait ? Math.min(64, height * 0.1) : Math.min(84, height * 0.14);
+
+            originX = isPortrait ? Math.max(135, width * 0.32) : Math.max(170, width * 0.24);
+            originY = groundY - boxHeight / 2;
+
+            const boxX = originX - boxWidth / 2;
+            const boxY = groundY - boxHeight;
+
+            const availX = width - originX - 85;
+            const availY = originY - 65;
+            maxArrowLength = Math.max(120, Math.min(availX, availY));
+
+            drawGround(width, groundY);
+            drawBox(boxX, boxY, boxWidth, boxHeight);
+            drawReferenceAxes(originX, originY, maxArrowLength + 25);
+
+            const minLen = 70;
+            const clampedForceForScale = Math.max(10, Math.min(2000, force));
+            const arrowLen = minLen + ((clampedForceForScale - 10) / 1990) * (maxArrowLength - minLen);
+            const rad = (angle * Math.PI) / 180;
+
+            const vecX = arrowLen * Math.cos(rad);
+            const vecY = arrowLen * Math.sin(rad);
+
+            tipX = originX + vecX;
+            tipY = originY - vecY;
+
+            const trig = getTrigValues(angle);
+            const fxVal = (force * trig.cos).toFixed(2);
+            const fyVal = (force * trig.sin).toFixed(2);
+
+            // เส้นประฉายเข้าแกน X และ Y
+            if (angle > 0 && angle < 90) {
+                ctx.save();
+                ctx.setLineDash([6, 6]);
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = '#94a3b8';
+
+                ctx.beginPath();
+                ctx.moveTo(tipX, tipY);
+                ctx.lineTo(tipX, originY);
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.moveTo(tipX, tipY);
+                ctx.lineTo(originX, tipY);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // ส่วนโค้งแสดงมุม θ และป้ายตัวเลขมุม (จิ้มแก้มุมได้)
+            if (angle > 0) {
+                drawAngleArc(originX, originY, Math.min(56, arrowLen * 0.42), rad, angle);
+            }
+
+            // ลูกศร Fx (สีน้ำเงิน)
+            if (vecX > 4) {
+                drawVectorArrow(originX, originY, tipX, originY, '#2563eb', 5);
+                drawLabelBadge(`Fx = ${fxVal} N`, originX + vecX / 2, originY + 30, '#1d4ed8', '#eff6ff', '#bfdbfe', 'center');
+            }
+
+            // ลูกศร Fy (สีเขียว)
+            if (vecY > 4) {
+                drawVectorArrow(originX, originY, originX, tipY, '#059669', 5);
+                drawLabelBadge(`Fy = ${fyVal} N`, originX - 16, originY - vecY / 2, '#047857', '#ecfdf5', '#a7f3d0', 'right');
+            }
+
+            // ลูกศรแรงลัพธ์ F (สีแดง)
+            drawVectorArrow(originX, originY, tipX, tipY, '#dc2626', 6);
+
+            // ป้ายกำกับ F (จิ้มแก้ค่าแรงได้)
+            const fLabelX = tipX + 18 * Math.cos(rad) + (angle > 70 ? 24 : 12);
+            const fLabelY = tipY - 18 * Math.sin(rad) - (angle < 20 ? 24 : 8);
+            forceHitBox = drawLabelBadge(`F = ${force} N`, fLabelX, fLabelY, '#b91c1c', '#fef2f2', '#fca5a5', 'left', true);
+
+            // จุด CM
+            ctx.beginPath();
+            ctx.arc(originX, originY, 6.5, 0, Math.PI * 2);
+            ctx.fillStyle = '#0f172a';
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = '#ffffff';
+            ctx.stroke();
+
+            // วงกลมมือจับที่ปลายลูกศร F
+            ctx.beginPath();
+            ctx.arc(tipX, tipY, isDragging ? 20 : 16, 0, Math.PI * 2);
+            ctx.fillStyle = isDragging ? 'rgba(220, 38, 38, 0.3)' : 'rgba(220, 38, 38, 0.16)';
+            ctx.fill();
+            ctx.lineWidth = 2.5;
+            ctx.strokeStyle = '#dc2626';
+            ctx.stroke();
+        }
+
+        function drawGrid(w, h) {
+            ctx.save();
+            ctx.strokeStyle = '#f1f5f9';
+            ctx.lineWidth = 1;
+            const step = 32;
+            for (let x = 0; x < w; x += step) {
+                ctx.beginPath();
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x, h);
+                ctx.stroke();
+            }
+            for (let y = 0; y < h; y += step) {
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(w, y);
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+
+        function drawGround(w, groundY) {
+            ctx.save();
+            ctx.fillStyle = '#e2e8f0';
+            ctx.fillRect(0, groundY, w, 24);
+
+            ctx.strokeStyle = '#475569';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(0, groundY);
+            ctx.lineTo(w, groundY);
+            ctx.stroke();
+
+            ctx.strokeStyle = '#94a3b8';
+            ctx.lineWidth = 1.5;
+            for (let x = 10; x < w; x += 22) {
+                ctx.beginPath();
+                ctx.moveTo(x, groundY);
+                ctx.lineTo(x - 10, groundY + 14);
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+
+        function drawBox(x, y, w, h) {
+            ctx.save();
+            ctx.fillStyle = '#cbd5e1';
+            ctx.strokeStyle = '#334155';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.roundRect(x, y, w, h, 8);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = '#334155';
+            ctx.font = '700 13px Sarabun, sans-serif';
+            ctx.textAlign = 'left';
+            ctx.fillText('วัตถุ (m)', x + 10, y + 20);
+            ctx.restore();
+        }
+
+        function drawReferenceAxes(ox, oy, len) {
+            ctx.save();
+            ctx.strokeStyle = '#64748b';
+            ctx.lineWidth = 1.8;
+            ctx.setLineDash([5, 5]);
+
+            ctx.beginPath();
+            ctx.moveTo(ox - 50, oy);
+            ctx.lineTo(ox + len, oy);
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.moveTo(ox, oy + 40);
+            ctx.lineTo(ox, oy - len);
+            ctx.stroke();
+
+            ctx.setLineDash([]);
+            ctx.fillStyle = '#475569';
+            ctx.font = 'bold 14px Prompt, sans-serif';
+            ctx.textAlign = 'left';
+            ctx.fillText('X', ox + len + 8, oy + 5);
+            ctx.textAlign = 'center';
+            ctx.fillText('Y', ox, oy - len - 10);
+            ctx.restore();
+        }
+
+        function drawAngleArc(ox, oy, radius, rad, deg) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.moveTo(ox, oy);
+            ctx.arc(ox, oy, radius, 0, -rad, true);
+            ctx.closePath();
+            ctx.fillStyle = 'rgba(245, 158, 11, 0.18)';
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.arc(ox, oy, radius, 0, -rad, true);
+            ctx.strokeStyle = '#d97706';
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+
+            const midRad = rad / 2;
+            const textDist = radius + 24;
+            const tx = ox + textDist * Math.cos(midRad);
+            const ty = oy - textDist * Math.sin(midRad);
+
+            const boxW = 46;
+            const boxH = 28;
+            const drawX = Math.max(8, Math.min(window.innerWidth - boxW - 8, tx - boxW / 2));
+            const drawY = Math.max(8, Math.min(window.innerHeight - boxH - 8, ty - boxH / 2));
+
+            ctx.fillStyle = '#fffbeb';
+            ctx.strokeStyle = '#fbbf24';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.roundRect(drawX, drawY, boxW, boxH, 7);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.font = 'bold 16px Prompt, sans-serif';
+            ctx.fillStyle = '#b45309';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(`${deg}°`, drawX + boxW / 2, drawY + boxH / 2 + 1);
+            ctx.restore();
+
+            angleHitBox = { x: drawX, y: drawY, w: boxW, h: boxH };
+        }
+
+        function drawVectorArrow(x1, y1, x2, y2, color, lineWidth) {
+            const headLen = 16;
+            const dx = x2 - x1;
+            const dy = y2 - y1;
+            const ang = Math.atan2(dy, dx);
+
+            ctx.save();
+            ctx.strokeStyle = color;
+            ctx.fillStyle = color;
+            ctx.lineWidth = lineWidth;
+            ctx.lineCap = 'round';
+
+            ctx.beginPath();
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x2 - (headLen * 0.7) * Math.cos(ang), y2 - (headLen * 0.7) * Math.sin(ang));
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.moveTo(x2, y2);
+            ctx.lineTo(x2 - headLen * Math.cos(ang - Math.PI / 6), y2 - headLen * Math.sin(ang - Math.PI / 6));
+            ctx.lineTo(x2 - headLen * Math.cos(ang + Math.PI / 6), y2 - headLen * Math.sin(ang + Math.PI / 6));
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+        }
+
+        function drawLabelBadge(text, x, y, textColor, bgColor, borderColor, align = 'center', isEditable = false) {
+            ctx.save();
+            ctx.font = 'bold 16px Prompt, sans-serif';
+            const metrics = ctx.measureText(text);
+            const padX = 11;
+            const boxW = metrics.width + padX * 2;
+            const boxH = 30;
+
+            let drawX = x - boxW / 2;
+            if (align === 'left') drawX = x;
+            if (align === 'right') drawX = x - boxW;
+
+            const maxW = window.innerWidth;
+            if (drawX < 8) drawX = 8;
+            if (drawX + boxW > maxW - 8) drawX = maxW - boxW - 8;
+
+            const drawY = Math.max(8, Math.min(window.innerHeight - boxH - 8, y - boxH / 2));
+
+            ctx.fillStyle = bgColor;
+            ctx.strokeStyle = borderColor;
+            ctx.lineWidth = isEditable ? 2 : 1.5;
+            ctx.beginPath();
+            ctx.roundRect(drawX, drawY, boxW, boxH, 8);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = textColor;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(text, drawX + boxW / 2, drawY + boxH / 2 + 1);
+            ctx.restore();
+
+            return { x: drawX, y: drawY, w: boxW, h: boxH };
+        }
+
+        function isPointInBox(px, py, box, pad = 10) {
+            if (!box) return false;
+            return (
+                px >= box.x - pad &&
+                px <= box.x + box.w + pad &&
+                py >= box.y - pad &&
+                py <= box.y + box.h + pad
+            );
+        }
+
+        function openQuickEditor(field, centerX, centerY) {
+            editingField = field;
+            const clampedX = Math.max(105, Math.min(window.innerWidth - 105, centerX));
+            const clampedY = Math.max(48, Math.min(window.innerHeight - 48, centerY));
+
+            quickEditor.style.left = `${clampedX}px`;
+            quickEditor.style.top = `${clampedY}px`;
+            quickEditor.style.display = 'flex';
+
+            if (field === 'force') {
+                quickInput.value = force;
+                quickInput.min = 1;
+                quickInput.max = 10000;
+                quickUnit.textContent = 'N';
+            } else {
+                quickInput.value = angle;
+                quickInput.min = 0;
+                quickInput.max = 360;
+                quickUnit.textContent = '°';
+            }
+
+            setTimeout(() => {
+                quickInput.focus();
+                quickInput.select();
+            }, 30);
+        }
+
+        function closeQuickEditor(applyValue = true) {
+            if (!editingField) return;
+            if (applyValue) {
+                const raw = parseFloat(quickInput.value);
+                if (!isNaN(raw)) {
+                    if (editingField === 'force') {
+                        force = Math.max(0, Math.min(10000, Math.round(raw * 100) / 100));
+                    } else if (editingField === 'angle') {
+                        angle = Math.max(0, Math.min(360, Math.round(raw * 100) / 100));
+                    }
+                    drawScene();
+                }
+            }
+            editingField = null;
+            quickEditor.style.display = 'none';
+        }
+
+        quickSaveBtn.addEventListener('click', () => closeQuickEditor(true));
+        quickInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                closeQuickEditor(true);
+            } else if (e.key === 'Escape') {
+                e.preventDefault();
+                closeQuickEditor(false);
+            }
+        });
+
+        function getPointerPos(e) {
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            return { x: clientX, y: clientY };
+        }
+
+        function handlePointerDown(e) {
+            if (editingField) {
+                if (quickEditor.contains(e.target)) return;
+                closeQuickEditor(true);
+                return;
+            }
+
+            const pos = getPointerPos(e);
+
+            if (isPointInBox(pos.x, pos.y, forceHitBox, 10)) {
+                e.preventDefault();
+                openQuickEditor('force', forceHitBox.x + forceHitBox.w / 2, forceHitBox.y + forceHitBox.h / 2);
+                return;
+            }
+
+            if (isPointInBox(pos.x, pos.y, angleHitBox, 10)) {
+                e.preventDefault();
+                openQuickEditor('angle', angleHitBox.x + angleHitBox.w / 2, angleHitBox.y + angleHitBox.h / 2);
+                return;
+            }
+
+            if (Math.hypot(pos.x - tipX, pos.y - tipY) <= 48) {
+                isDragging = true;
+                drawScene();
+            }
+        }
+
+        function handlePointerMove(e) {
+            if (!isDragging) return;
+            if (e.cancelable) e.preventDefault();
+
+            const pos = getPointerPos(e);
+            const dx = Math.max(0, pos.x - originX);
+            const dy = Math.max(0, originY - pos.y);
+
+            let newAngleDeg = Math.round((Math.atan2(dy, dx) * 180) / Math.PI);
+            newAngleDeg = Math.max(0, Math.min(90, newAngleDeg));
+
+            const snapAngles = [0, 30, 37, 45, 53, 60, 90];
+            for (const s of snapAngles) {
+                if (Math.abs(newAngleDeg - s) <= 1) {
+                    newAngleDeg = s;
+                    break;
+                }
+            }
+
+            const dist = Math.hypot(dx, dy);
+            const minLen = 70;
+            const clampedLen = Math.max(minLen, Math.min(maxArrowLength, dist));
+            let newForce = Math.round(10 + ((clampedLen - minLen) / (maxArrowLength - minLen)) * 1990);
+            newForce = Math.round(newForce / 50) * 50;
+            newForce = Math.max(10, Math.min(2000, newForce));
+
+            angle = newAngleDeg;
+            force = newForce;
+            drawScene();
+        }
+
+        function handlePointerUp() {
+            if (isDragging) {
+                isDragging = false;
+                drawScene();
+            }
+        }
+
+        canvas.addEventListener('mousedown', handlePointerDown);
+        window.addEventListener('mousemove', handlePointerMove);
+        window.addEventListener('mouseup', handlePointerUp);
+
+        canvas.addEventListener('touchstart', handlePointerDown, { passive: false });
+        window.addEventListener('touchmove', handlePointerMove, { passive: false });
+        window.addEventListener('touchend', handlePointerUp);
+
+        window.addEventListener('resize', resizeCanvas);
+        window.onload = resizeCanvas;
+    </script>
+</body>
+</html>

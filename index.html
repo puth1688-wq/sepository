@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes" />
   <title>คลังสื่อการสอน</title>
   <style>
-    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    * { box-sizing: border-box; }
     body {
       font-family: sans-serif;
       background: #f3f4f6;
@@ -31,138 +31,86 @@
     }
     .actions {
       display: flex;
-      flex-wrap: wrap;
       gap: 8px;
     }
     button {
       border: none;
       border-radius: 8px;
-      padding: 9px 13px;
-      font-size: 13px;
+      padding: 10px 14px;
+      font-size: 14px;
       font-weight: bold;
       cursor: pointer;
-      touch-action: manipulation;
     }
     .btn-add {
       background: #16a34a;
       color: #fff;
     }
-    .btn-del-mode {
+    .btn-del {
       background: #dc2626;
       color: #fff;
     }
-    .btn-del-mode.active {
+    .btn-del.active {
       background: #7f1d1d;
-      outline: 3px solid #fca5a5;
     }
-    .add-box {
+    #formPanel {
       display: none;
       background: #ffffff;
       border: 1px solid #cbd5e1;
       border-radius: 10px;
       padding: 12px;
       margin-bottom: 12px;
-      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
     }
-    .add-box.open {
-      display: block;
-    }
-    .add-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-      margin-bottom: 10px;
-    }
-    .add-box input {
+    #formPanel input {
       width: 100%;
       padding: 9px 10px;
       font-size: 15px;
+      margin-bottom: 8px;
       border: 1px solid #94a3b8;
       border-radius: 8px;
-      background: #fff;
-      color: #111827;
     }
-    .add-actions {
-      display: flex;
-      gap: 8px;
-      justify-content: flex-end;
-    }
-    .btn-save {
-      background: #2563eb;
-      color: #fff;
-    }
-    .btn-cancel {
-      background: #e5e7eb;
-      color: #111827;
-    }
-    .list {
+    .grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 8px;
     }
     .card {
-      min-width: 0;
-      position: relative;
       background: #ffffff;
       border-radius: 10px;
       padding: 10px;
       box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
       border: 2px solid transparent;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      gap: 6px;
     }
     .card a {
       text-decoration: none;
       color: inherit;
       display: block;
-      touch-action: manipulation;
     }
     .title {
       font-size: 14px;
       font-weight: bold;
-      line-height: 1.3;
       margin-bottom: 4px;
       word-break: break-word;
     }
-    .file-tag {
-      font-size: 11px;
+    .url {
+      font-size: 12px;
       color: #4b5563;
-      background: #f3f4f6;
-      padding: 2px 6px;
-      border-radius: 5px;
-      display: inline-block;
-      max-width: 100%;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      word-break: break-all;
     }
-    .delete-btn {
+    .del-item-btn {
       display: none;
+      margin-top: 8px;
+      width: 100%;
+      padding: 6px;
+      font-size: 12px;
       background: #fee2e2;
       color: #b91c1c;
-      border: 1px solid #fca5a5;
-      padding: 6px 8px;
       border-radius: 6px;
-      font-size: 12px;
-      font-weight: bold;
-      width: 100%;
     }
-    body.delete-mode .delete-btn {
+    body.del-mode .del-item-btn {
       display: block;
     }
-    body.delete-mode .card {
+    body.del-mode .card {
       border-color: #fca5a5;
-    }
-    .empty {
-      grid-column: 1 / -1;
-      background: #fff;
-      padding: 20px;
-      border-radius: 10px;
-      text-align: center;
-      color: #6b7280;
-      font-size: 13px;
     }
   </style>
 </head>
@@ -171,170 +119,39 @@
     <div class="topbar">
       <h1>สื่อการสอน</h1>
       <div class="actions">
-        <button type="button" class="btn-add" id="openAddBtn">+ เพิ่มสื่อการสอน</button>
-        <button type="button" class="btn-del-mode" id="delModeBtn">ลบสื่อการสอน</button>
+        <button type="button" class="btn-add" onclick="toggleForm()">+ เพิ่มสื่อการสอน</button>
+        <button type="button" class="btn-del" id="delBtn" onclick="toggleDelMode()">ลบสื่อการสอน</button>
       </div>
     </div>
 
-    <div class="add-box" id="addBox">
-      <div class="add-grid">
-        <input type="text" id="newTitle" placeholder="ชื่อสื่อ เช่น 03 เลนส์" />
-        <input type="text" id="newUrl" placeholder="ชื่อไฟล์ เช่น lens.html" />
-      </div>
-      <div class="add-actions">
-        <button type="button" class="btn-cancel" id="cancelAddBtn">ยกเลิก</button>
-        <button type="button" class="btn-save" id="saveAddBtn">บันทึก</button>
-      </div>
+    <div id="formPanel">
+      <input type="text" id="tInput" placeholder="ชื่อสื่อ เช่น 01 แตกแรงและเวกเตอร์" />
+      <input type="text" id="uInput" placeholder="ชื่อไฟล์ เช่น vecter.html" />
+      <button type="button" class="btn-add" onclick="addCard()">บันทึก</button>
+      <button type="button" onclick="toggleForm()">ยกเลิก</button>
     </div>
 
-    <div class="list" id="itemList"></div>
+    <div class="grid" id="grid"></div>
   </div>
 
   <script>
-    const STORAGE_KEY = "teaching_media_items_v1";
-    const defaultItems = [
+    var items = [
       { title: "01 แตกแรงและเวกเตอร์", url: "vecter.html" },
       { title: "02 วงจรรูปกล่อง", url: "box.html" }
     ];
-
-    let memoryItems = [...defaultItems];
-    let deleteMode = false;
-
-    function loadItems() {
-      try {
-        const saved = window.localStorage.getItem(STORAGE_KEY);
-        if (!saved) {
-          window.localStorage.setItem(STORAGE_KEY, JSON.stringify(memoryItems));
-          return [...memoryItems];
-        }
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          memoryItems = parsed;
-          return [...parsed];
-        }
-      } catch (err) {
-        // หาก iPad บล็อก localStorage ให้ใช้ memoryItems แทนเพื่อไม่ให้สคริปต์หยุดทำงาน
-      }
-      return [...memoryItems];
-    }
-
-    function saveItems(items) {
-      memoryItems = [...items];
-      try {
-        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
-      } catch (err) {
-        // ใช้ memoryItems ต่อได้ตามปกติ
-      }
-    }
-
-    function sortAlphabetically(items) {
-      return [...items].sort((a, b) =>
-        String(a.title || "").localeCompare(String(b.title || ""), ["th", "en"], {
-          sensitivity: "base",
-          numeric: true
-        })
-      );
-    }
+    var delMode = false;
 
     function render() {
-      const container = document.getElementById("itemList");
-      const rawItems = loadItems();
-      const items = sortAlphabetically(rawItems);
-
-      if (items.length === 0) {
-        container.innerHTML = '<div class="empty">ยังไม่มีรายการสื่อการสอน กดปุ่ม "+ เพิ่มสื่อการสอน" เพื่อเพิ่มได้เลยครับ</div>';
-        return;
+      var box = document.getElementById("grid");
+      var html = "";
+      for (var i = 0; i < items.length; i++) {
+        html += '<div class="card">' +
+          '<a href="' + items[i].url + '">' +
+            '<div class="title">' + items[i].title + '</div>' +
+            '<div class="url">' + items[i].url + '</div>' +
+          '</a>' +
+          '<button type="button" class="del-item-btn" onclick="removeCard(' + i + ')">ลบรายการนี้</button>' +
+        '</div>';
       }
-
-      container.innerHTML = items.map((item) => {
-        const realIndex = rawItems.findIndex(
-          (x) => x.title === item.title && x.url === item.url
-        );
-        return `
-          <div class="card">
-            <a href="${escapeAttr(item.url)}">
-              <div class="title">${escapeHtml(item.title)}</div>
-              <div class="file-tag">${escapeHtml(item.url)}</div>
-            </a>
-            <button type="button" class="delete-btn" data-index="${realIndex}">ลบรายการนี้</button>
-          </div>
-        `;
-      }).join("");
-
-      container.querySelectorAll(".delete-btn").forEach((btn) => {
-        btn.addEventListener("click", (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          const idx = Number(btn.getAttribute("data-index"));
-          deleteItem(idx);
-        });
-      });
-    }
-
-    function openAddBox() {
-      const box = document.getElementById("addBox");
-      box.classList.add("open");
-      document.getElementById("newTitle").focus();
-    }
-
-    function closeAddBox() {
-      document.getElementById("addBox").classList.remove("open");
-      document.getElementById("newTitle").value = "";
-      document.getElementById("newUrl").value = "";
-    }
-
-    function saveNewItem() {
-      const titleInput = document.getElementById("newTitle");
-      const urlInput = document.getElementById("newUrl");
-      const title = titleInput.value.trim();
-      const url = urlInput.value.trim();
-
-      if (!title || !url) {
-        titleInput.focus();
-        return;
-      }
-
-      const items = loadItems();
-      items.push({ title, url });
-      saveItems(items);
-      closeAddBox();
-      render();
-    }
-
-    function toggleDeleteMode() {
-      deleteMode = !deleteMode;
-      document.body.classList.toggle("delete-mode", deleteMode);
-      const btn = document.getElementById("delModeBtn");
-      btn.classList.toggle("active", deleteMode);
-      btn.textContent = deleteMode ? "เสร็จสิ้นการลบ" : "ลบสื่อการสอน";
-    }
-
-    function deleteItem(index) {
-      if (index < 0) return;
-      const items = loadItems();
-      items.splice(index, 1);
-      saveItems(items);
-      render();
-    }
-
-    function escapeHtml(str) {
-      return String(str)
-        .replaceAll("&", "&amp;")
-        .replaceAll("<", "&lt;")
-        .replaceAll(">", "&gt;")
-        .replaceAll('"', "&quot;");
-    }
-
-    function escapeAttr(str) {
-      return escapeHtml(str).replaceAll("'", "&#39;");
-    }
-
-    document.getElementById("openAddBtn").addEventListener("click", openAddBox);
-    document.getElementById("cancelAddBtn").addEventListener("click", closeAddBox);
-    document.getElementById("saveAddBtn").addEventListener("click", saveNewItem);
-    document.getElementById("delModeBtn").addEventListener("click", toggleDeleteMode);
-
-    render();
-  </script>
-</body>
-</html>
+      box.innerHTML = html;
+    
